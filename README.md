@@ -1,104 +1,129 @@
 # UI5 Application com.myorg.myapp
 
-Insert the purpose of this project and some interesting info here...
+This details how to transform a standard UI5 JavaScript project into a MobX-powered app with state management.
 
-## Description
 
-Insert the description here...
 
-## Requirements
+## 🚀 MobX Integration Guide
 
-Either [npm](https://www.npmjs.com/) or [yarn](https://yarnpkg.com/) for dependency management.
+This project was initialized using the `yo easy-ui5` **app** template.
+```bash
+yo easy-ui5 app
+```
+ To enable state management via **MobX** and **ui5-mobx**, the following steps were taken:
 
-## Preparation
+### 1\. Install Dependencies
 
-Use `npm` (or `yarn`) to install the dependencies:
+We installed the runtime libraries for state management and the build tooling required to load NPM packages and transpile the TypeScript-based `ui5-mobx` library to JavaScript on the fly.
 
-```sh
-npm install
+```bash
+# Runtime dependencies
+npm install mobx ui5-mobx
+
+# Development/Tooling dependencies
+npm install --save-dev ui5-tooling-modules ui5-tooling-transpile
 ```
 
-(To use yarn, just do `yarn` instead.)
+### 2\. Configure UI5 Tooling (`ui5.yaml`)
 
-## Run the App
+We configured the server to handle NPM modules and transpile dependencies. This is critical because `ui5-mobx` is distributed as TypeScript, so we need `ui5-tooling-transpile` to convert it to JavaScript at runtime, even though our app is written in JavaScript.
 
-Execute the following command to run the app locally for development in watch mode (the browser reloads the app automatically when there are changes in the source code):
+**Key changes in `ui5.yaml`:**
 
-```sh
-npm start
+1.  Added `ui5-tooling-modules-task`.
+2.  Added `ui5-tooling-transpile-middleware` (with `transpileDependencies: true`).
+3.  Added `ui5-tooling-modules-middleware`.
+4.  Explicitly included `cpro.js.ui5.mobx` in settings.
+
+<!-- end list -->
+
+```yaml
+builder:
+  customTasks:
+    - name: ui5-tooling-modules-task
+      afterTask: replaceVersion
+      configuration:
+        addToNamespace: true
+  settings:
+    includeDependency:
+      - cpro.js.ui5.mobx
+
+server:
+  customMiddleware:
+    # ... existing middleware ...
+    
+    # 1. Transpile Middleware (Must come before modules middleware)
+    - name: ui5-tooling-transpile-middleware
+      afterMiddleware: ui5-middleware-livereload
+      configuration:
+        transpileTypeScript: true
+        transpileDependencies: true # Required to compile node_modules/ui5-mobx
+
+    # 2. Modules Middleware
+    - name: ui5-tooling-modules-middleware
+      afterMiddleware: ui5-tooling-transpile-middleware
 ```
 
-As shown in the terminal after executing this command, the app is then running on http://localhost:8080/index.html. A browser window with this URL should automatically open.
+### 3\. Create the Store (`MainStore.js`)
 
-(When using yarn, do `yarn start` instead. Also for all commands below, you can just replace `npm` by `yarn` in this case.)
+We created a singleton store using standard `sap.ui.define` syntax. Note that we import `mobx` as a module.
 
-## Build the App
+**`webapp/store/MainStore.js`:**
 
-### Unoptimized (but quick)
+```javascript
+sap.ui.define([
+    "mobx"
+], function (mobx) {
+    "use strict";
+    var makeAutoObservable = mobx.makeAutoObservable;
 
-Execute the following command to build the project and get an app that can be deployed:
-
-```sh
-npm run build
+    class MainStore {
+        constructor() {
+            this.someState = "Hello MobX";
+            makeAutoObservable(this, {}, { autoBind: true });
+        }
+        // actions and computeds...
+    }
+    return new MainStore();
+});
 ```
 
-The result is placed into the `dist` folder. To start the generated package, just run
+### 4\. Initialize in Controller (`Main.controller.js`)
 
-```sh
-npm run start:dist
+We bound the store to the view using the `MobxModel`.
+
+**Important Note:** Because of how `ui5-mobx` is transpiled from TypeScript to UI5 AMD modules, the import returns a module object containing the class. We must access `.MobxModel` property to get the constructor.
+
+```javascript
+sap.ui.define([
+    "sap/ui/core/mvc/Controller",
+    "../store/MainStore",
+    "cpro/js/ui5/mobx/MobxModel" // Import the library
+], function (Controller, mainStore, MobxModelModule) {
+    "use strict";
+
+    return Controller.extend("com.myorg.myapp.controller.Main", {
+        onInit: function () {
+            // Extract the constructor from the module object
+            var MobxModel = MobxModelModule.MobxModel;
+            
+            // Initialize the model with our singleton store
+            var model = new MobxModel(mainStore);
+            
+            // Bind to the view
+            this.getView().setModel(model);
+        },
+        
+        // ... actions calling mainStore methods
+    });
+});
 ```
 
-Note that `index.html` still loads the UI5 framework from the relative URL `resources/...`, which does not physically exist, but is only provided dynamically by the UI5 tooling. So for an actual deployment you should change this URL to either [the CDN](https://sdk.openui5.org/#/topic/2d3eb2f322ea4a82983c1c62a33ec4ae) or your local deployment of UI5.
+### 5\. View Binding (`Main.view.xml`)
 
-### Optimized
+We updated the XML view to bind directly to the MobX store properties and computed values using standard UI5 binding syntax (e.g., `{/propertyName}`).
 
-For an optimized self-contained build (takes longer because the UI5 resources are built, too), do:
-
-```sh
-npm run build:opt
+```xml
+<Switch state="{/scenarioA_Switches/s1}" />
+<Text text="{/activeScenarioText}" />
 ```
-
-To start the generated package, again just run:
-
-```sh
-npm run start:dist
-```
-
-In this case, all UI5 framework resources are also available within the `dist` folder, so the folder can be deployed as-is to any static web server, without changing the bootstrap URL.
-
-With the self-contained build, the bootstrap URL in `index.html` has already been modified to load the newly created `sap-ui-custom.js` for bootstrapping, which contains all app resources as well as all needed UI5 JavaScript resources. Most UI5 resources inside the `dist` folder are for this reason actually **not** needed to run the app. Only the non-JS-files, like translation texts and CSS files, are used and must also be deployed. (Only when for some reason JS files are missing from the optimized self-contained bundle, they are also loaded separately.)
-
-(When using yarn, do `yarn build:opt` and `yarn start:dist` instead.)
-
-## Test the App
-
-### Run the Tests
-
-To run all tests, do:
-
-```sh
-npm test
-```
-
-This includes linting and running the unit and integration tests. After the tests have completed, the task ends, so this can be used for automated tests in a continuous integration scenario.
-
-### Run Specific Tests Manually
-
-You can manually open test pages by running `npm start` and then opening one of the following URLs in your browser:
-
-- Unit tests: http://localhost:8080/test/Test.qunit.html?testsuite=test-resources/com/myorg/myapp/testsuite.qunit&test=unit/unitTests
-- Integration tests: http://localhost:8080/test/Test.qunit.html?testsuite=test-resources%2Fcom%2Fmyorg%2Fmyapp%2Ftestsuite.qunit&test=integration%2FopaTests
-- Both kinds of tests: http://localhost:8080/test-resources/sap/ui/qunit/testrunner.html?testpage=%2Ftest%2Ftestsuite.qunit.html&autostart=true
-  
-
-### Check the Code
-
-To lint the code, do:
-
-```sh
-npm run lint
-```
-
-## License
-
-This project is licensed under the Apache Software License, version 2.0 except as noted otherwise in the [LICENSE](LICENSE) file.
