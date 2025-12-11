@@ -27,6 +27,12 @@
 		"rimraf": "^6.0.1",
 		"start-server-and-test": "^2.1.2",
 		"ui5-middleware-livereload": "^3.1.4",
-		"ui5-test-runner": "^5.9.1"
+		"ui5-test-runner": "^5.9.1",
+		"ui5-tooling-modules": "^3.34.0",
+		"ui5-tooling-transpile": "^3.10.0"
+	},
+	"dependencies": {
+		"mobx": "^6.15.0",
+		"ui5-mobx": "^0.2.3"
 	}
 }

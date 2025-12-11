@@ -1,4 +1,8 @@
-sap.ui.define(["sap/ui/core/UIComponent", "sap/ui/Device", "./model/models"], function (UIComponent, Device, models) {
+sap.ui.define([
+	"sap/ui/core/UIComponent",
+	 "sap/ui/Device",
+	 "./model/models"
+], function (UIComponent, Device, models) {
 	"use strict";
 
 	return UIComponent.extend("com.myorg.myapp.Component", {
