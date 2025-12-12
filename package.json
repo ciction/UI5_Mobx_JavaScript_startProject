@@ -2,12 +2,14 @@
 	"name": "com.myorg.myapp",
 	"version": "1.0.0",
 	"description": "UI5 Application: com.myorg.myapp",
+	"main": "electron-main.js",
 	"author": "Swolfs Christophe",
 	"license": "Apache-2.0",
 	"scripts": {
 		"clean": "rimraf dist coverage",
 		"build": "ui5 build --clean-dest",
 		"build:opt": "ui5 build self-contained --clean-dest --all",
+		"app:start": "electron .",
 		"start": "ui5 serve --port 8080 -o index.html",
 		"start-cdn": "ui5 serve --port 8080 -o index-cdn.html",
 		"start:dist": "npm start -- --config ui5-dist.yaml",
@@ -21,6 +23,7 @@
 	"devDependencies": {
 		"@ui5/cli": "^4.0.26",
 		"@ui5/middleware-code-coverage": "^2.0.1",
+		"electron": "^39.2.6",
 		"eslint": "^9.36.0",
 		"eslint-plugin-jsdoc": "^60.3.1",
 		"globals": "^16.4.0",

@@ -17,7 +17,16 @@ builder:
     - name: ui5-tooling-modules-task
       afterTask: replaceVersion
       configuration:
-        addToNamespace: true
+        addToNamespace: false
+    - name: ui5-tooling-transpile-task
+      afterTask: replaceVersion
+      configuration:
+        removeConsoleStatements: true
+        transpileAsync: true
+        transpileTypeScript: true
+        debug: true
+        transpileDependencies: true  
+
   settings:
     includeDependency:
       - cpro.js.ui5.mobx
@@ -39,3 +48,5 @@ server:
         transpileDependencies: true #Transpile Mobx TS lib
     - name: ui5-tooling-modules-middleware
       afterMiddleware: ui5-tooling-transpile-middleware
+      configuration:
+        addToNamespace: false

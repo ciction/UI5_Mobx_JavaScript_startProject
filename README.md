@@ -127,3 +127,101 @@ We updated the XML view to bind directly to the MobX store properties and comput
 <Switch state="{/scenarioA_Switches/s1}" />
 <Text text="{/activeScenarioText}" />
 ```
+
+
+
+# 🖥️ Electron Integration (Offline App)
+To package your MobX UI5 app as an offline-ready Electron application, perform the following manual steps after generation.
+
+### 1. Install Electron
+
+```bash
+npm install --save-dev electron
+```
+### 2. Create Electron Entry Point
+Create a file named `electron-main.js` in the root of your project:
+
+```JavaScript
+const { app, BrowserWindow } = require('electron');
+const path = require('path');
+
+function createWindow () {
+  const win = new BrowserWindow({
+    width: 1024,
+    height: 768,
+    webPreferences: {
+      nodeIntegration: false,
+      contextIsolation: true
+    }
+  });
+
+  // Load the offline build
+  win.loadFile(path.join(__dirname, 'dist/index.html'));
+}
+
+app.whenReady().then(createWindow);
+
+app.on('window-all-closed', () => {
+  if (process.platform !== 'darwin') app.quit();
+});
+```
+
+### 3. Update `package.json`
+
+Add the main entry point and a start script.
+
+```JSON
+{
+  "main": "electron-main.js",
+  "scripts": {
+    "app:start": "electron ."
+  }
+}
+```
+
+### 4. Update `ui5.yaml` 
+
+Update the configuration to ensure dependencies (like `mobx` and `ui5-mobx`) are transpiled into the build folder and shared correctly.
+
+A. Builder Configuration: Add the transpiler task and set `addToNamespace: false` for modules.
+
+
+```YAML
+builder:
+  customTasks:
+    - name: ui5-tooling-modules-task
+      afterTask: replaceVersion
+      configuration:
+        addToNamespace: false
+    - name: ui5-tooling-transpile-task
+      afterTask: replaceVersion
+      configuration:
+        removeConsoleStatements: true
+        transpileAsync: true
+        transpileTypeScript: true
+        debug: true
+        transpileDependencies: true 
+```
+B. Server Configuration: Update the middleware to disable namespacing.
+
+```YAML
+server:
+  customMiddleware:
+    - name: ui5-tooling-modules-middleware
+      afterMiddleware: ui5-tooling-transpile-middleware
+      configuration:
+        addToNamespace: false
+```
+
+### 5. Build and Run
+Generate the self-contained build:
+
+
+```Bash
+npm run build:opt
+```
+Start the Electron app:
+
+```Bash
+npm run app:start
+```
