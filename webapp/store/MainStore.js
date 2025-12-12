@@ -1,10 +1,13 @@
 sap.ui.define([
-    "mobx"
-], function (mobx) {
+    "mobx",
+    "../model/Database"
+], function (mobx, Database) {
     "use strict";
 
-    // Destructure makeAutoObservable from the mobx module
     var makeAutoObservable = mobx.makeAutoObservable;
+    var autorun = mobx.autorun;
+    var runInAction = mobx.runInAction;
+    var toJS = mobx.toJS;
 
     class MainStore {
         constructor() {
@@ -23,8 +26,65 @@ sap.ui.define([
                 s3: false
             };
 
-            // autoBind: true ensures 'this' is always correct when passing methods around
+            this.isInitialized = false;
+
             makeAutoObservable(this, {}, { autoBind: true });
+
+            this._initPersistence();
+        }
+
+        // === PERSISTENCE ===
+        _initPersistence() {
+            var that = this;
+            Database.init().then(function (db) {
+                that.db = db;
+                that.collection = db.appstate;
+
+                // 1. LOAD
+                return that.collection.findOne("main_state").exec();
+            }).then(function (doc) {
+                if (doc) {
+                    var data = doc.toJSON();
+                    runInAction(function () {
+                        that.mainSwitch = data.mainSwitch;
+                        that.scenarioA_Switches = data.scenarioA;
+                        that.scenarioB_Switches = data.scenarioB;
+                        that.isInitialized = true;
+                    });
+                } else {
+                    // 2. INSERT DEFAULT (Fix applied here)
+                    that.collection.insert({
+                        id: "main_state",
+                        mainSwitch: that.mainSwitch,
+                        // Use toJS() to strip MobX proxies and save plain JSON
+                        scenarioA: toJS(that.scenarioA_Switches),
+                        scenarioB: toJS(that.scenarioB_Switches)
+                    }).then(function () {
+                        runInAction(function () {
+                            that.isInitialized = true;
+                        });
+                    }).catch(function(err) {
+                        console.error("RxDB Insert Failed:", err);
+                    });
+                }
+
+                // 3. AUTO-SAVE
+                autorun(function () {
+                    if (that.isInitialized) {
+                        that._saveState();
+                    }
+                });
+            });
+        }
+
+        _saveState() {
+            // Use toJS() here as well for saving
+            this.collection.upsert({
+                id: "main_state",
+                mainSwitch: this.mainSwitch,
+                scenarioA: toJS(this.scenarioA_Switches),
+                scenarioB: toJS(this.scenarioB_Switches)
+            });
         }
 
         // === COMPUTED VALUES ===
@@ -33,7 +93,6 @@ sap.ui.define([
         }
 
         get isScenarioA_ConditionMet() {
-            // All 3 must be true
             return (
                 this.scenarioA_Switches.s1 &&
                 this.scenarioA_Switches.s2 &&
@@ -42,7 +101,6 @@ sap.ui.define([
         }
 
         get isScenarioB_ConditionMet() {
-            // At least 2 must be true
             var switches = Object.values(this.scenarioB_Switches);
             var activeCount = switches.filter(function (isOn) { return isOn; }).length;
             return activeCount >= 2;
@@ -75,6 +133,5 @@ sap.ui.define([
         }
     }
 
-    // Return a singleton instance
     return new MainStore();
 });
